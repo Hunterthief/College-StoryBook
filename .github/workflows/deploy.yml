@@ -50,7 +50,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          # Force add in case book/ is ignored by .gitignore
+          # Force add in case book/ was previously ignored
           git add -f book/
 
           if git diff --cached --quiet; then
