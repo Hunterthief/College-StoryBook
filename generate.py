@@ -8,58 +8,88 @@ try:
 except ImportError:
     import fitz as pymupdf
 
+
 def process_pdf(pdf_path):
     if not os.path.exists(pdf_path):
         print(f"❌ Error: {pdf_path} not found.")
-        return
+        return False
 
     pdf_name = os.path.splitext(os.path.basename(pdf_path))[0]
     out_dir = "book"
-    
+
     os.makedirs(out_dir, exist_ok=True)
-    
-    # Clean old images to prevent leftovers from previous runs
+
+    # Clean old generated files
     for f in os.listdir(out_dir):
         if f.endswith(".jpg") or f == "manifest.json":
             os.remove(os.path.join(out_dir, f))
 
-    doc = pymupdf.open(pdf_path)
+    try:
+        doc = pymupdf.open(pdf_path)
+    except Exception as e:
+        print(f"❌ Failed to open PDF: {e}")
+        return False
+
     page_count = doc.page_count
     print(f"Processing {pdf_name} ({page_count} pages)...")
-    
-    for i in range(page_count):
-        page = doc.load_page(i)
-        # 2x scale for crisp text/images
-        mat = pymupdf.Matrix(2, 2) 
-        pix = page.get_pixmap(matrix=mat, alpha=False)
-        
-        img_path = os.path.join(out_dir, f"{i+1}.jpg")
-        
-        # Compatibility fallback for different pymupdf versions
-        try:
-            img_bytes = pix.tobytes("jpeg")
-        except TypeError:
-            img_bytes = pix.tobytes(output="jpeg")
-            
-        with open(img_path, "wb") as f:
-            f.write(img_bytes)
-            
-    doc.close()
-    
-    manifest = {"title": pdf_name, "pages": page_count}
-    with open(os.path.join(out_dir, "manifest.json"), "w") as f:
-        json.dump(manifest, f)
-        
-    print(f"✅ Generated {page_count} pages in '{out_dir}/'")
+
+    try:
+        for i in range(page_count):
+            page = doc.load_page(i)
+
+            # 2x scale for sharper pages
+            mat = pymupdf.Matrix(2, 2)
+            pix = page.get_pixmap(matrix=mat, alpha=False)
+
+            img_path = os.path.join(out_dir, f"{i + 1}.jpg")
+
+            try:
+                img_bytes = pix.tobytes("jpeg")
+            except TypeError:
+                img_bytes = pix.tobytes(output="jpeg")
+
+            with open(img_path, "wb") as f:
+                f.write(img_bytes)
+
+        manifest = {
+            "title": pdf_name,
+            "pages": page_count
+        }
+
+        with open(os.path.join(out_dir, "manifest.json"), "w") as f:
+            json.dump(manifest, f)
+
+        print(f"✅ Generated {page_count} pages in '{out_dir}/'")
+        return True
+
+    except Exception as e:
+        print(f"❌ Failed to process {pdf_path}: {e}")
+        return False
+
+    finally:
+        doc.close()
+
 
 if __name__ == "__main__":
     if len(sys.argv) > 1:
-        process_pdf(sys.argv[1])
-    else:
-        # Auto-detect the first PDF file anywhere in the repo (excluding the generated /book folder)
-        pdfs = [p for p in glob.glob("**/*.pdf", recursive=True) if not p.startswith("book/")]
-        if pdfs:
-            print(f"Auto-detected PDF: {pdfs[0]}")
-            process_pdf(pdfs[0])
-        else:
-            print("❌ No PDF found in the repository.")
+        success = process_pdf(sys.argv[1])
+        sys.exit(0 if success else 1)
+
+    # Auto-detect first PDF in repo
+    # Ignore generated folders and git folder
+    pdfs = [
+        p for p in glob.glob("**/*.pdf", recursive=True)
+        if not p.startswith(("book/", "_site/", ".git/"))
+    ]
+
+    if not pdfs:
+        print("❌ No PDF found in repository.")
+        sys.exit(1)
+
+    # Deterministic choice for a single-book repo
+    pdfs.sort()
+    selected_pdf = pdfs[0]
+
+    print(f"Auto-detected PDF: {selected_pdf}")
+    success = process_pdf(selected_pdf)
+    sys.exit(0 if success else 1)
