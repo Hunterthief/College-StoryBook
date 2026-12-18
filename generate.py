@@ -1,6 +1,7 @@
 import os
 import json
 import sys
+import glob
 
 try:
     import pymupdf
@@ -55,4 +56,10 @@ if __name__ == "__main__":
     if len(sys.argv) > 1:
         process_pdf(sys.argv[1])
     else:
-        print("Usage: python generate.py <path_to_pdf>")
+        # Auto-detect the first PDF file anywhere in the repo (excluding the generated /book folder)
+        pdfs = [p for p in glob.glob("**/*.pdf", recursive=True) if not p.startswith("book/")]
+        if pdfs:
+            print(f"Auto-detected PDF: {pdfs[0]}")
+            process_pdf(pdfs[0])
+        else:
+            print("❌ No PDF found in the repository.")
