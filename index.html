@@ -1,31 +1,46 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes">
-  <title>Document Reader</title>
-  <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Storybook Reader</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 
-  <!-- READER -->
+  <!-- ================= READER ================= -->
   <div class="reader" id="reader">
+    <div class="reader-fade"></div>
+
     <div class="r-top">
       <div class="r-top-left">
-        <span class="r-title" id="r-title">Loading...</span>
+        <span class="r-title" id="r-title">Loading…</span>
       </div>
+
       <div class="r-top-right">
+        <a class="r-btn icon" id="r-dl" href="#" target="_blank" rel="noopener" download hidden>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <path d="M7 10l5 5 5-5" />
+            <path d="M12 15V3" />
+          </svg>
+        </a>
+
         <button class="r-btn icon" id="r-zoom" title="Zoom" aria-label="Zoom">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="11" cy="11" r="8"></circle>
-            <path d="M21 21l-4.35-4.35"></path>
-            <path d="M11 8v6"></path>
-            <path d="M8 11h6"></path>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="7" />
+            <path d="M20 20l-3.5-3.5" />
+            <path d="M11 8v6" />
+            <path d="M8 11h6" />
           </svg>
         </button>
+
         <button class="r-btn icon" id="r-fs" title="Fullscreen" aria-label="Fullscreen">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"></path>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+            <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+            <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+            <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
           </svg>
         </button>
       </div>
@@ -33,48 +48,111 @@
 
     <div class="r-stage" id="r-stage">
       <div class="book-wrap" id="book-wrap">
-        <div id="flipbook"></div>
+        <div class="page-stack page-stack--l" id="stack-l"></div>
+        <div class="page-stack page-stack--r" id="stack-r"></div>
+
+        <div id="flipbook-mount"></div>
+
+        <div class="sharp-layer" id="sharp-layer" aria-hidden="true"></div>
+
+        <div class="spine-shadow" id="spine-shadow" aria-hidden="true"></div>
+        <div class="book-shadow" aria-hidden="true"></div>
+
+        <div class="media-layer" id="media-layer" aria-hidden="true"></div>
+
+        <div class="rapid-flash" id="rapid-flash" aria-hidden="true"></div>
+        <div class="sparks" id="sparks" aria-hidden="true"></div>
       </div>
     </div>
 
     <div class="edge edge--l" id="edge-l" title="Previous page">&#8249;</div>
     <div class="edge edge--r" id="edge-r" title="Next page">&#8250;</div>
 
+    <div class="hint" id="hint">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+      </svg>
+      <span id="hint-txt">Flip the cover to open</span>
+    </div>
+
+    <div class="end-card" id="end-card">
+      <span class="end-label">The End</span>
+      <span class="end-sub">You’ve finished this book.</span>
+
+      <div class="end-actions">
+        <button class="end-again" id="end-again">Read Again</button>
+      </div>
+    </div>
+
     <div class="dock" id="dock">
       <button class="dock-btn" id="d-prev" aria-label="Previous page">&#8249;</button>
+
       <div class="dock-mid">
-        <span class="dock-pages" id="d-pages">Cover</span>
-        <div class="dock-track" id="d-track">
+        <span class="dock-pages" id="d-pages" title="Click to jump to a page">Cover</span>
+        <div class="dock-track" id="d-track" title="Click to jump">
           <div class="dock-fill" id="d-fill"></div>
         </div>
       </div>
+
       <button class="dock-btn" id="d-next" aria-label="Next page">&#8250;</button>
     </div>
 
     <div class="loader" id="loader">
       <div class="loader-ring"></div>
-      <div class="loader-txt">Preparing document...</div>
+      <div class="loader-txt" id="loader-txt">Preparing book</div>
     </div>
   </div>
 
-  <!-- ZOOM OVERLAY -->
-  <div class="zoom-overlay" id="zoom-overlay">
-    <div class="zoom-header">
-      <span class="zoom-title" id="zoom-title">Page 1</span>
+  <!-- ================= ZOOM VIEWER ================= -->
+  <div class="zoom-overlay" id="zoom-overlay" hidden>
+    <div class="zoom-top">
+      <div class="zoom-title">
+        <span class="r-title" id="zoom-label">Zoom</span>
+      </div>
+
       <div class="zoom-controls">
         <button class="zoom-btn" id="zoom-out" aria-label="Zoom out">−</button>
-        <span class="zoom-percent" id="zoom-percent">100%</span>
+        <span class="zoom-btn percent" id="zoom-percent">100%</span>
         <button class="zoom-btn" id="zoom-in" aria-label="Zoom in">+</button>
-        <button class="zoom-btn" id="zoom-close" aria-label="Close zoom">×</button>
+        <button class="zoom-btn" id="zoom-reset">Fit</button>
+        <button class="zoom-btn close" id="zoom-close" aria-label="Close zoom">×</button>
       </div>
     </div>
+
     <div class="zoom-stage" id="zoom-stage">
-      <img id="zoom-img" src="" alt="Zoomed page">
+      <div class="zoom-pages" id="zoom-pages"></div>
+    </div>
+
+    <div class="zoom-hint">
+      Scroll / pinch to zoom • drag to pan • double-tap to toggle • Esc to close
     </div>
   </div>
 
-  <!-- St.PageFlip from CDN -->
-  <script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
+  <div class="sheet-tip" id="sheet-tip"></div>
+
+  <script>
+    window.EPSF_CONFIG = {
+      pagesUrl: "book",
+      title: "",
+      pdfUrl: "",
+
+      coverSaverUrl: "",
+      coverSaverFit: "cover",
+      coverSaverBackgroundColor: "#FFFFFF",
+
+      pageFlipEsmUrls: [
+        "https://esm.sh/page-flip@2.0.7",
+        "https://cdn.jsdelivr.net/npm/page-flip@2.0.7/+esm",
+        "https://esm.run/page-flip@2.0.7"
+      ],
+
+      pageFlipScriptUrls: [
+        "https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"
+      ]
+    };
+  </script>
+
   <script src="app.js"></script>
 </body>
 </html>
