@@ -8,12 +8,12 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -23,6 +23,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -36,6 +38,27 @@ jobs:
 
       - name: Generate book images from PDF
         run: python generate.py
+
+      - name: Show generated files
+        run: |
+          ls -la book
+          cat book/manifest.json
+
+      - name: Commit generated pages back to repo
+        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          # Force add in case book/ is ignored by .gitignore
+          git add -f book/
+
+          if git diff --cached --quiet; then
+            echo "No generated page changes to commit."
+          else
+            git commit -m "chore: generate storybook pages [skip ci]"
+            git push origin HEAD:"${GITHUB_REF_NAME}"
+          fi
 
       - name: Assemble static site
         run: |
