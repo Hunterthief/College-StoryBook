@@ -2,6 +2,7 @@ import os
 import json
 import sys
 import glob
+import re
 
 try:
     import pymupdf
@@ -9,12 +10,19 @@ except ImportError:
     import fitz as pymupdf
 
 
-def process_pdf(pdf_path):
+def pretty_title(name: str) -> str:
+    name = os.path.splitext(os.path.basename(name))[0]
+    name = re.sub(r"[-_]+", " ", name)
+    name = re.sub(r"\s+", " ", name).strip()
+    return name.title() if name else "Storybook"
+
+
+def process_pdf(pdf_path: str) -> bool:
     if not os.path.exists(pdf_path):
         print(f"❌ Error: {pdf_path} not found.")
         return False
 
-    pdf_name = os.path.splitext(os.path.basename(pdf_path))[0]
+    title = pretty_title(pdf_path)
     out_dir = "book"
 
     os.makedirs(out_dir, exist_ok=True)
@@ -31,7 +39,7 @@ def process_pdf(pdf_path):
         return False
 
     page_count = doc.page_count
-    print(f"Processing {pdf_name} ({page_count} pages)...")
+    print(f"Processing {title} ({page_count} pages)...")
 
     try:
         for i in range(page_count):
@@ -52,12 +60,12 @@ def process_pdf(pdf_path):
                 f.write(img_bytes)
 
         manifest = {
-            "title": pdf_name,
+            "title": title,
             "pages": page_count
         }
 
-        with open(os.path.join(out_dir, "manifest.json"), "w") as f:
-            json.dump(manifest, f)
+        with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8") as f:
+            json.dump(manifest, f, ensure_ascii=False)
 
         print(f"✅ Generated {page_count} pages in '{out_dir}/'")
         return True
