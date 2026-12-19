@@ -17,6 +17,52 @@ def pretty_title(name: str) -> str:
     return name.title() if name else "Storybook"
 
 
+def natural_key(s: str):
+    return [
+        int(part) if part.isdigit() else part.lower()
+        for part in re.split(r"(\d+)", s)
+    ]
+
+
+def ensure_audio_manifest(out_dir: str, page_count: int) -> None:
+    audio_dir = os.path.join(out_dir, "audio")
+    os.makedirs(audio_dir, exist_ok=True)
+
+    gitkeep = os.path.join(audio_dir, ".gitkeep")
+    if not os.path.exists(gitkeep):
+        with open(gitkeep, "w", encoding="utf-8") as f:
+            f.write("")
+
+    manifest_path = os.path.join(out_dir, "audio-manifest.json")
+
+    if os.path.exists(manifest_path):
+        return
+
+    audio_extensions = ("*.mp3", "*.m4a", "*.aac", "*.ogg", "*.wav")
+    files = []
+
+    for ext in audio_extensions:
+        files.extend([p.name for p in glob.glob(os.path.join(audio_dir, ext))])
+
+    files = sorted(set(files), key=natural_key)
+
+    pages = {
+        str(i): []
+        for i in range(1, page_count + 1)
+    }
+
+    manifest = {
+        "baseUrl": "book/audio",
+        "note": "Move filenames from _unassigned into the correct page arrays. Files inside each page array play in order.",
+        "_unassigned": files,
+        "pages": pages
+    }
+
+    with open(manifest_path, "w", encoding="utf-8") as f:
+        json.dump(manifest, f, ensure_ascii=False, indent=2)
+        f.write("\n")
+
+
 def process_pdf(pdf_path: str) -> bool:
     if not os.path.exists(pdf_path):
         print(f"❌ Error: {pdf_path} not found.")
@@ -27,7 +73,8 @@ def process_pdf(pdf_path: str) -> bool:
 
     os.makedirs(out_dir, exist_ok=True)
 
-    # Clean old generated files
+    # Clean old generated page images and page manifest.
+    # Do NOT delete audio/ or audio-manifest.json.
     for f in os.listdir(out_dir):
         if f.endswith(".jpg") or f == "manifest.json":
             os.remove(os.path.join(out_dir, f))
@@ -65,7 +112,10 @@ def process_pdf(pdf_path: str) -> bool:
         }
 
         with open(os.path.join(out_dir, "manifest.json"), "w", encoding="utf-8") as f:
-            json.dump(manifest, f, ensure_ascii=False)
+            json.dump(manifest, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+
+        ensure_audio_manifest(out_dir, page_count)
 
         print(f"✅ Generated {page_count} pages in '{out_dir}/'")
         return True
