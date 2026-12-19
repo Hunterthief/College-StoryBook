@@ -1,0 +1,53 @@
+{
+  "baseUrl": "book/audio",
+  "note": "Audio files play in array order when the reader reaches that PDF page. Page 1 is intentionally silent.",
+  "pages": {
+    "1": [],
+    "2": [
+      "red 1.mp3",
+      "orange 1.mp3",
+      "girl red 1.mp3"
+    ],
+    "3": [
+      "red 2.mp3",
+      "grey 1.mp3",
+      "orange 2.mp3"
+    ],
+    "4": [
+      "orange 3.mp3",
+      "girl red 2.mp3",
+      "grey 2.mp3",
+      "red 3.mp3"
+    ],
+    "5": [
+      "brown 1.mp3",
+      "red 4.mp3",
+      "grey 3.mp3"
+    ],
+    "6": [
+      "brown 2.mp3",
+      "red 5.mp3",
+      "grey 4.mp3"
+    ],
+    "7": [
+      "brown 3.mp3",
+      "orange 4.mp3",
+      "girl red 3.mp3"
+    ],
+    "8": [
+      "brown 4.mp3",
+      "red 6.mp3",
+      "grey 5.mp3"
+    ],
+    "9": [
+      "red 7.mp3",
+      "orange 5.mp3",
+      "girl red 4.mp3"
+    ],
+    "10": [
+      "brown 5.mp3",
+      "orange 6.mp3",
+      "girl red 5.mp3"
+    ]
+  }
+}
