@@ -6,6 +6,10 @@
 
   E.config = Object.assign({
     pagesUrl: "book",
+
+    audioManifestUrl: "book/audio-manifest.json",
+    audioBaseUrl: "book/audio",
+
     title: "",
     pdfUrl: "",
 
@@ -85,27 +89,15 @@
     isPortrait: false,
     isMobile: false,
 
-    zoom: {
-      open: false,
-      scale: 1,
-      tx: 0,
-      ty: 0,
-      fitScale: 1,
-      minScale: 0.2,
-      maxScale: 8,
-      dragging: false,
-      lastX: 0,
-      lastY: 0,
-      lastDist: 0,
-      lastMidX: 0,
-      lastMidY: 0,
-      downX: 0,
-      downY: 0,
-      moved: false,
-      lastTapTime: 0,
-      lastTapX: 0,
-      lastTapY: 0,
-      pointers: new Map()
+    audio: {
+      manifest: null,
+      enabled: true,
+      player: null,
+      queue: [],
+      queueIndex: 0,
+      pageKey: "",
+      token: 0,
+      playing: false
     }
   };
 
@@ -119,6 +111,7 @@
   E.zoom = {};
   E.reader = {};
   E.events = {};
+  E.audio = {};
   E.main = {};
 
   var S = E.state;
@@ -131,6 +124,7 @@
   var Flip = E.flip;
   var Zoom = E.zoom;
   var Reader = E.reader;
+  var A = E.audio;
 
   function uniqueSorted(arr) {
     return arr
@@ -167,6 +161,7 @@
 
     D.rTitle = document.getElementById("r-title");
     D.rDl = document.getElementById("r-dl");
+    D.rAudio = document.getElementById("r-audio");
 
     D.edgeL = document.getElementById("edge-l");
     D.edgeR = document.getElementById("edge-r");
@@ -1153,6 +1148,7 @@
     if (idx !== undefined) S.currentIdx = Lay.clampInner(idx);
 
     UI.updateUIAll();
+    A.sync(false);
   };
 
   Flip.jumpToInner = function (target, sparks) {
@@ -1904,6 +1900,316 @@
     }
   };
 
+  /* ================= AUDIO / VOICEOVER ================= */
+
+  A.normalizeManifest = function (raw) {
+    var out = {
+      baseUrl: E.config.audioBaseUrl || "book/audio",
+      pages: {}
+    };
+
+    if (!raw || typeof raw !== "object") return out;
+
+    if (raw.baseUrl) {
+      out.baseUrl = String(raw.baseUrl).replace(/\/+$/, "");
+    }
+
+    var pages = raw.pages || raw;
+
+    function addFiles(page, files) {
+      var key = String(page);
+
+      if (!key || key === "undefined" || key === "null") return;
+
+      if (!out.pages[key]) out.pages[key] = [];
+
+      if (typeof files === "string") files = [files];
+
+      if (!Array.isArray(files)) return;
+
+      files.forEach(function (f) {
+        if (!f) return;
+
+        var src = typeof f === "string"
+          ? f
+          : (f.src || f.file || f.url || "");
+
+        src = String(src).trim();
+
+        if (src) out.pages[key].push(src);
+      });
+    }
+
+    if (Array.isArray(pages)) {
+      pages.forEach(function (item) {
+        if (!item) return;
+
+        var page = item.page != null ? item.page : item.id;
+        var files = item.files || item.audio || item.src || item.urls;
+
+        if (page != null) addFiles(page, files);
+      });
+    } else if (pages && typeof pages === "object") {
+      Object.keys(pages).forEach(function (k) {
+        if (k === "baseUrl" || k === "note" || k.charAt(0) === "_") return;
+        addFiles(k, pages[k]);
+      });
+    }
+
+    return out;
+  };
+
+  A.loadManifest = function () {
+    var url = E.config.audioManifestUrl;
+
+    if (!url) {
+      A.state.manifest = A.normalizeManifest(null);
+      return Promise.resolve();
+    }
+
+    return fetch(url, { cache: "no-store" })
+      .then(function (r) {
+        return r.ok ? r.json() : null;
+      })
+      .catch(function () {
+        return null;
+      })
+      .then(function (raw) {
+        A.state.manifest = A.normalizeManifest(raw);
+      });
+  };
+
+  A.fileListForPage = function (page) {
+    if (!A.state.manifest || !A.state.manifest.pages) return [];
+
+    var arr = A.state.manifest.pages[String(page)];
+    return Array.isArray(arr) ? arr : [];
+  };
+
+  A.encodePath = function (file) {
+    if (!file) return "";
+
+    file = String(file).trim();
+
+    if (
+      /^https?:\/\//i.test(file) ||
+      /^data:/i.test(file) ||
+      file.charAt(0) === "/"
+    ) {
+      return file;
+    }
+
+    return file
+      .split("/")
+      .map(function (part) {
+        return encodeURIComponent(part);
+      })
+      .join("/");
+  };
+
+  A.urlFor = function (file) {
+    if (!file) return "";
+
+    file = String(file).trim();
+
+    if (
+      /^https?:\/\//i.test(file) ||
+      /^data:/i.test(file) ||
+      file.charAt(0) === "/"
+    ) {
+      return file;
+    }
+
+    var base = A.state.manifest && A.state.manifest.baseUrl
+      ? A.state.manifest.baseUrl
+      : (E.config.audioBaseUrl || "book/audio");
+
+    base = String(base).replace(/\/+$/, "");
+
+    return base + "/" + A.encodePath(file);
+  };
+
+  A.currentSpreadKey = function () {
+    if (!S.N) return "";
+
+    var origs = Lay.originalPagesForCurrentSpread();
+
+    if (origs.length) return origs.join(",");
+
+    var p = Lay.currentOriginalPage();
+    return p ? String(p) : "";
+  };
+
+  A.queueForCurrentView = function () {
+    var origs = Lay.originalPagesForCurrentSpread();
+
+    if (!origs.length) {
+      var p = Lay.currentOriginalPage();
+      origs = p ? [p] : [];
+    }
+
+    var q = [];
+
+    origs.forEach(function (page) {
+      A.fileListForPage(page).forEach(function (file) {
+        var url = A.urlFor(file);
+        if (url) q.push(url);
+      });
+    });
+
+    return q;
+  };
+
+  A.updateButton = function () {
+    if (!D.rAudio) return;
+
+    D.rAudio.classList.toggle("off", !A.state.enabled);
+    D.rAudio.classList.toggle("playing", !!A.state.playing);
+
+    D.rAudio.title = A.state.enabled ? "Voiceover on" : "Voiceover muted";
+    D.rAudio.setAttribute(
+      "aria-label",
+      A.state.enabled ? "Mute voiceover" : "Unmute voiceover"
+    );
+  };
+
+  A.ensurePlayer = function () {
+    if (A.state.player) return A.state.player;
+
+    var p = new Audio();
+    p.preload = "auto";
+
+    p.addEventListener("ended", function () {
+      if (p._token !== A.state.token) return;
+      A.playNext();
+    });
+
+    p.addEventListener("error", function () {
+      if (p._token !== A.state.token) return;
+      A.playNext();
+    });
+
+    p.addEventListener("play", function () {
+      if (p._token !== A.state.token) return;
+      A.state.playing = true;
+      A.updateButton();
+    });
+
+    p.addEventListener("pause", function () {
+      if (p._token !== A.state.token) return;
+      A.state.playing = false;
+      A.updateButton();
+    });
+
+    A.state.player = p;
+    return p;
+  };
+
+  A.stop = function () {
+    A.state.token++;
+    A.state.queue = [];
+    A.state.queueIndex = 0;
+    A.state.pageKey = "";
+    A.state.playing = false;
+
+    if (A.state.player) {
+      try {
+        A.state.player.pause();
+        A.state.player._token = A.state.token;
+        A.state.player.removeAttribute("src");
+        A.state.player.load();
+      } catch (e) {}
+    }
+
+    A.updateButton();
+  };
+
+  A.playCurrent = function () {
+    if (!A.state.enabled) {
+      A.stop();
+      return;
+    }
+
+    if (A.state.queueIndex >= A.state.queue.length) {
+      A.stop();
+      return;
+    }
+
+    var p = A.ensurePlayer();
+    var url = A.state.queue[A.state.queueIndex];
+
+    p._token = A.state.token;
+    p.src = url;
+
+    var pr = p.play();
+
+    if (pr && typeof pr.catch === "function") {
+      pr.catch(function (err) {
+        if (err && err.name === "AbortError") return;
+
+        A.state.playing = false;
+        A.updateButton();
+      });
+    }
+  };
+
+  A.playNext = function () {
+    if (A.state.queueIndex >= A.state.queue.length - 1) {
+      A.stop();
+      return;
+    }
+
+    A.state.queueIndex++;
+    A.playCurrent();
+  };
+
+  A.sync = function (force) {
+    if (!A.state.manifest) return;
+
+    if (!A.state.enabled) {
+      if (A.state.queue.length || A.state.playing) A.stop();
+      return;
+    }
+
+    if (S.isInitializing || S.isJumping || S.coverAnimating) return;
+    if (!S.N || S.pageW <= 0 || S.pageH <= 0) return;
+
+    var key = A.currentSpreadKey();
+
+    if (!key) return;
+
+    if (!force && A.state.pageKey === key) return;
+
+    var q = A.queueForCurrentView();
+
+    A.state.pageKey = key;
+
+    if (!q.length) {
+      A.stop();
+      A.state.pageKey = key;
+      return;
+    }
+
+    A.state.token++;
+    A.state.queue = q;
+    A.state.queueIndex = 0;
+
+    A.playCurrent();
+    A.updateButton();
+  };
+
+  A.toggle = function () {
+    A.state.enabled = !A.state.enabled;
+
+    if (!A.state.enabled) {
+      A.stop();
+    } else {
+      A.sync(true);
+    }
+
+    A.updateButton();
+  };
+
   /* ================= EVENTS ================= */
 
   function visibleSheetsFor(container) {
@@ -2032,6 +2338,7 @@
 
   E.events.bindAll = function () {
     E.events.bindReaderControls();
+    E.events.bindAudio();
     E.events.bindDock();
     E.events.bindEdges();
     E.events.bindStageClick();
@@ -2042,6 +2349,26 @@
     E.events.bindIdle();
 
     Zoom.bind();
+  };
+
+  E.events.bindAudio = function () {
+    if (D.rAudio) {
+      D.rAudio.addEventListener("click", A.toggle);
+    }
+
+    if (D.reader) {
+      D.reader.addEventListener("pointerdown", function () {
+        if (!A.state.enabled) return;
+        if (!A.state.queue.length) return;
+        if (A.state.queueIndex >= A.state.queue.length) return;
+
+        if (A.state.player && A.state.player.paused && !A.state.playing) {
+          A.playCurrent();
+        }
+      }, { passive: true });
+    }
+
+    A.updateButton();
   };
 
   E.events.bindReaderControls = function () {
@@ -2235,6 +2562,11 @@
         return;
       }
 
+      if (e.key === "m" || e.key === "M") {
+        A.toggle();
+        return;
+      }
+
       var dir = 0;
 
       if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") dir = 1;
@@ -2312,6 +2644,7 @@
       } else {
         UI.updateUIAll();
         Sharp.sync();
+        A.sync(false);
       }
 
       if (Zoom.isOpen()) {
@@ -2341,6 +2674,7 @@
 
   Reader.destroyFlipbook = function () {
     Sharp.clear();
+    A.stop();
 
     if (S.pageFlip) {
       try {
@@ -2422,6 +2756,7 @@
 
       UI.updateUIAll();
       Sharp.sync();
+      A.sync(true);
     });
 
     S.pageFlip.on("flip", function (e) {
@@ -2435,6 +2770,7 @@
       enhanceCanvasQuality();
 
       UI.updateUIAll();
+      A.sync(false);
 
       setTimeout(function () {
         if (S.sfState === "read") {
@@ -2452,6 +2788,7 @@
       if (S.sfState === "read") {
         UI.updateUIAll();
         Sharp.sync();
+        A.sync(false);
 
         if (S.heldLoopRunning) {
           setTimeout(Flip.heldLoop, 30);
@@ -2469,8 +2806,8 @@
     UI.hideSparks();
 
     Sharp.clear();
+    A.stop();
 
-    S.issueManifest = null;
     S.pageMeta = [];
 
     S.sourceW = 0;
@@ -2606,7 +2943,12 @@
   E.main.boot = function () {
     E.cacheDom();
     E.events.bindAll();
-    Reader.openAuto();
+
+    A.loadManifest()
+      .catch(function () {})
+      .then(function () {
+        Reader.openAuto();
+      });
   };
 
   if (document.readyState === "loading") {
