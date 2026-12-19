@@ -1902,6 +1902,8 @@
 
   /* ================= AUDIO / VOICEOVER ================= */
 
+  A.state = S.audio;
+
   A.normalizeManifest = function (raw) {
     var out = {
       baseUrl: E.config.audioBaseUrl || "book/audio",
