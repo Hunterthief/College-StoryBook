@@ -89,6 +89,29 @@
     isPortrait: false,
     isMobile: false,
 
+    zoom: {
+      open: false,
+      scale: 1,
+      tx: 0,
+      ty: 0,
+      fitScale: 1,
+      minScale: 0.2,
+      maxScale: 8,
+      dragging: false,
+      lastX: 0,
+      lastY: 0,
+      lastDist: 0,
+      lastMidX: 0,
+      lastMidY: 0,
+      downX: 0,
+      downY: 0,
+      moved: false,
+      lastTapTime: 0,
+      lastTapX: 0,
+      lastTapY: 0,
+      pointers: new Map()
+    },
+
     audio: {
       manifest: null,
       enabled: true,
